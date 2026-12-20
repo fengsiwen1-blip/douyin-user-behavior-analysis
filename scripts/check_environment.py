@@ -1,4 +1,4 @@
-"""验证原始数据结构、分块读取和本地并行计算。"""
+"""试读用户行为 CSV，用 Dask 统计首块中有效的行为编码。"""
 
 import logging
 from importlib.metadata import version
@@ -14,7 +14,8 @@ from douyin_analysis.config import COLUMNS, RAW_FILE, RESOURCES
 
 
 def read_sample(path: Path) -> pd.DataFrame:
-    """读取首块并检查列名和非空性。"""
+    """读取第一块数据。没有记录或列名、顺序不符时抛出 ValueError。"""
+    # ID 可能以零开头，不能让 Pandas 自动转成整数。
     with pd.read_csv(
         path,
         dtype="string[pyarrow]",
@@ -27,7 +28,7 @@ def read_sample(path: Path) -> pd.DataFrame:
 
 
 def main() -> None:
-    """测试两个工作进程与本地分块读取。"""
+    """记录读取耗时、表的内存占用和有效行为编码数。"""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     for package in ("pandas", "numpy", "pyarrow", "dask"):
         logging.info("%s %s", package, version(package))

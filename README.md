@@ -1,52 +1,50 @@
 # 抖音商城用户行为数据分析
 
-## 第一阶段 · 任务 1
+分析商城里的浏览、收藏、加购和购买记录。目前可以用脚本试读 CSV，检查列名、列顺序和行为编码。全量清洗还没开始。
 
-本项目分析商城浏览、收藏、加购和购买记录。当前已搭建本地环境，尚未清洗全量数据。
+## 运行测试
 
-## 在本机复查
-
-从项目根目录运行以下命令。新克隆的仓库需先用 Python 3.13 执行
-`python3 -m venv .venv`，激活后执行 `python -m pip install -r requirements.txt`。
+用 Python 3.13，在项目根目录执行以下命令。测试会自己生成几行样本，不需要下载原始数据。
 
 ```sh
+python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
 sh scripts/check.sh
+```
+
+已有虚拟环境时，重新打开终端只需先运行 `source .venv/bin/activate`。
+
+## 试读本地 CSV
+
+把压缩包里的 `user_behavior.csv` 解压到 `data/raw/`，然后运行
+
+```sh
 PYTHONPATH=src python scripts/check_environment.py
 ```
 
-第一条检查脚本使用合成测试数据。第二条需要本地文件 data/raw/user_behavior.csv。
-压缩包中仅提取同名 CSV，忽略 __MACOSX。原始文件、环境和日志均不提交。
+脚本只读第一块。先看日志里的 `rows` 和 `valid_codes`，两者相差多少，就有多少行的行为编码缺失或不在 1 到 4 之间。脚本不会删除这些行。
 
-## 目录与数据约定
+原始文件的列顺序如下。
 
-- data 下的 raw、interim、processed、aggregated 分别保存原始、临时、标准化和聚合数据。
-- src/douyin_analysis 按加载、清洗、校验、预处理、聚合及特征工程划分模块。
-- configs 保存资源参数，scripts 保存运行入口，tests 保存单元测试和集成测试。
-- docs 存放论文笔记、数据字典及处理报告。results 存放可共享图表、统计和质量报告。
-- notebooks 用于探索，logs 存放本地运行记录。中间表的生成代码、版本、统计及授权存储位置随仓库记录。
+```text
+time,user_id,item_id,item_category,behavior_type
+```
 
-原始列依次为 time、user_id、item_id、item_category、behavior_type。
-后续将 time 按 %Y-%m-%d %H 解析并改名为 timestamp，将 item_category 改名为 category_id。
-标识符保留为字符串。行为编码 1 至 4 依次为浏览、收藏、加购、购买。
+- 时间形如 `2025-12-06 02`，日期和小时之间有一个空格。清洗时再把 `time` 转为 `timestamp`，把 `item_category` 改名为 `category_id`。
+- 用户、商品和类目 ID 按字符串读取，避免丢掉开头的零。
+- 行为编码分别为 1 浏览、2 收藏、3 加购、4 购买。
 
-## 本机资源与验证
+## 分块大小怎么调
 
-16 GiB 内存、10 个逻辑核心。configs/resources.toml 控制分块和调度。
-每块 300000 行，两个 Dask 进程各用两个线程，每进程内存目标 4 GiB，
-给主进程和系统预留余量。仅在回环地址运行。若内存吃紧，先将块大小减半。
+[资源配置](configs/resources.toml)按 16 GiB 内存设置。Pandas 每次读 30 万行，Dask 启动 2 个 worker，每个用 2 个线程，内存上限设为 4 GiB。
 
-首块实测 5 列，读取约 0.071 秒，Arrow 字符串表占用 21.51 MiB。
-两个工作进程完成行为编码统计，300000 条均在允许范围内。
-这次测试不衡量全量吞吐、峰值内存或全量质量。
+本机第一次试读用了约 0.071 秒，前 30 万行的行为编码都有效。日志里的 21.51 MiB 只计算这张表占用的内存。跑全量时还要看进程峰值，内存紧张时可以先把 `chunk_rows` 减到 150000。
 
-## 协作与验收
+## 文件放在哪
 
-从 dev 建立 feature/主题 分支，完成单一功能后按 Conventional Commits 提交，
-例如 feat: add CSV reader、fix: validate timestamps、docs: describe schema。
-提交前运行 sh scripts/check.sh。使用 4 空格、88 字符行宽、类型标注和文档字符串。
-格式修复依次执行 python -m isort src scripts tests 和 python -m black src scripts tests。
+- `data/` 下的 `raw`、`interim`、`processed`、`aggregated` 分别放原始数据、临时文件、清洗结果和聚合表。数据明细留在本地。
+- 处理逻辑放在 `src/douyin_analysis/`，运行入口放在 `scripts/`，测试放在 `tests/`。
+- 探索分析放在 `notebooks/`，文档放在 `docs/`，可共享的图表和统计结果放在 `results/`。
 
-功能分支经评审和检查后合入 dev，阶段验收后再从 dev 合入 main。
-GitHub Actions 配置位于 .github/workflows/checks.yml，远程仓库启用后运行。
-发布前核对提交身份和数据权限，禁止上传未获授权的明细。
+提交代码前请看[评审说明](docs/code_review.md)。

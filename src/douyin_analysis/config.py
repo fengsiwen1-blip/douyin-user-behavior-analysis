@@ -1,4 +1,4 @@
-"""读取本地资源配置。"""
+"""以项目根目录为基准定位原始 CSV 和资源配置。"""
 
 import tomllib
 from pathlib import Path
