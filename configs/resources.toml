@@ -1,0 +1,4 @@
+chunk_rows = 300000
+workers = 2
+threads_per_worker = 2
+memory_limit = "4 GiB"
