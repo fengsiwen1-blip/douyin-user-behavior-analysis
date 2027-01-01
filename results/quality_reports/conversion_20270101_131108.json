@@ -1,0 +1,32 @@
+{
+  "started_at": "2027-01-01T13:11:08.792277+00:00",
+  "finished_at": "2027-01-01T13:11:13.706467+00:00",
+  "input_file": "data/interim/clean_20261231_224553/cleaned.csv",
+  "output_file": "data/processed/user_behavior.parquet",
+  "input_format": "CSV",
+  "output_format": "Parquet",
+  "compression": "snappy",
+  "chunk_rows": 300000,
+  "expected_rows": 6213379,
+  "total_rows": 6213379,
+  "total_chunks": 21,
+  "csv_size_mib": 273.52,
+  "parquet_size_mib": 67.42,
+  "size_reduction_percent": 75.35,
+  "conversion_seconds": 2.7,
+  "validation_seconds": 2.22,
+  "validation": {
+    "verified_rows": 6213379,
+    "row_groups": 21,
+    "schema_matches": true,
+    "content_matches": true
+  },
+  "field_types": {
+    "time": "timestamp[ms]",
+    "user_id": "string",
+    "item_id": "string",
+    "item_category": "string",
+    "behavior_type": "uint8"
+  },
+  "status": "通过"
+}
