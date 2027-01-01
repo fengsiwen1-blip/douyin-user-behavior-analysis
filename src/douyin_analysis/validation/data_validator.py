@@ -11,6 +11,12 @@ from tempfile import TemporaryDirectory
 
 import pandas as pd
 
+from douyin_analysis.common.data_utils import (
+    EVENT_COLUMNS,
+    load_cleaning_summary,
+    read_csv_chunks,
+    save_json_report,
+)
 from douyin_analysis.config import COLUMNS, RESOURCES, ROOT
 
 LOGGER = logging.getLogger(__name__)
@@ -24,15 +30,7 @@ TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 TIME_PATTERN = r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}"
 VALID_BEHAVIORS = {"1", "2", "3", "4"}
 
-CREATE_TABLE = """
-CREATE TABLE events (
-    time TEXT,
-    user_id TEXT,
-    item_id TEXT,
-    item_category TEXT,
-    behavior_type TEXT
-)
-"""
+CREATE_TABLE = f"CREATE TABLE events ({EVENT_COLUMNS})"
 
 INSERT_ROW = """
 INSERT INTO events (
@@ -40,27 +38,6 @@ INSERT INTO events (
 )
 VALUES (?, ?, ?, ?, ?)
 """
-
-
-def load_summary(file_path: Path) -> dict[str, int | float]:
-    """读取清洗阶段的统计结果。"""
-    if not file_path.is_file():
-        raise FileNotFoundError(f"未找到清洗报告：{file_path}")
-
-    with file_path.open("r", encoding="utf-8") as stream:
-        summary = json.load(stream)
-
-    required_fields = {
-        "input_rows",
-        "invalid_rows",
-        "duplicate_rows",
-        "output_rows",
-    }
-
-    if not required_fields.issubset(summary):
-        raise ValueError("清洗报告缺少必要的统计字段")
-
-    return summary
 
 
 def check_completeness(frame: pd.DataFrame) -> dict[str, int]:
@@ -148,21 +125,10 @@ def scan_data(
     checked_at: pd.Timestamp,
 ) -> Counter[str]:
     """分块读取清洗后的数据，汇总各项校验指标。"""
-    if not file_path.is_file():
-        raise FileNotFoundError(f"未找到清洗后的数据：{file_path}")
-
     db.execute(CREATE_TABLE)
     totals: Counter[str] = Counter()
 
-    with pd.read_csv(
-        file_path,
-        chunksize=RESOURCES["chunk_rows"],
-        dtype="string[pyarrow]",
-        encoding="utf-8-sig",
-        keep_default_na=False,
-        skip_blank_lines=False,
-        on_bad_lines="error",
-    ) as reader:
+    with read_csv_chunks(file_path) as reader:
         for number, frame in enumerate(reader, start=1):
             if tuple(frame.columns) != COLUMNS:
                 raise ValueError("字段名称或字段顺序不一致")
@@ -311,7 +277,7 @@ def save_report(
     else:
         status = "通过"
 
-    report = {
+    report: dict[str, object] = {
         "started_at": started_at.isoformat(),
         "finished_at": datetime.now().astimezone().isoformat(),
         "source_file": str(CLEAN_FILE.relative_to(ROOT)),
@@ -335,13 +301,7 @@ def save_report(
         ),
     }
 
-    with json_file.open("w", encoding="utf-8") as stream:
-        json.dump(
-            report,
-            stream,
-            ensure_ascii=False,
-            indent=2,
-        )
+    save_json_report(report, json_file)
 
     LOGGER.info("质量校验结果：%s", status)
     LOGGER.info("通过 %d 项，未通过 %d 项，待核查 %d 项", passed, failed, pending)
@@ -357,11 +317,11 @@ def main() -> None:
 
     started_at = datetime.now().astimezone()
     checked_at = pd.Timestamp.now()
-    summary = load_summary(SUMMARY_FILE)
+    summary = load_cleaning_summary(SUMMARY_FILE)
 
     LOGGER.info("开始校验清洗后的用户行为数据")
 
-    with TemporaryDirectory(dir=CLEAN_DIR) as temp:
+    with TemporaryDirectory() as temp:
         db_path = Path(temp) / "validation.db"
 
         with closing(sqlite3.connect(db_path)) as db:
