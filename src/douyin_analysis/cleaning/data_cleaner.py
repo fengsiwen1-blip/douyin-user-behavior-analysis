@@ -1,6 +1,5 @@
 """清洗用户行为记录，按用户每日行为次数识别高频活动。"""
 
-import json
 import logging
 import sqlite3
 from contextlib import closing
@@ -10,18 +9,19 @@ from tempfile import TemporaryDirectory
 
 import pandas as pd
 
+from douyin_analysis.common.data_utils import (
+    EVENT_COLUMNS,
+    read_csv_chunks,
+    save_json_report,
+)
 from douyin_analysis.config import COLUMNS, RAW_FILE, RESOURCES, ROOT
 
 LOGGER = logging.getLogger(__name__)
 TIME_FORMAT = "%Y-%m-%d %H"
 
-CREATE_TABLE = """
+CREATE_TABLE = f"""
 CREATE TABLE events (
-    time TEXT,
-    user_id TEXT,
-    item_id TEXT,
-    item_category TEXT,
-    behavior_type TEXT,
+    {EVENT_COLUMNS},
     PRIMARY KEY (user_id, item_id, behavior_type, time)
 ) WITHOUT ROWID
 """
@@ -54,15 +54,7 @@ def load_events(db: sqlite3.Connection, source: Path) -> dict[str, int]:
     db.execute(CREATE_TABLE)
     total = valid = 0
 
-    with pd.read_csv(
-        source,
-        chunksize=RESOURCES["chunk_rows"],
-        dtype="string[pyarrow]",
-        encoding="utf-8-sig",
-        keep_default_na=False,
-        skip_blank_lines=False,
-        on_bad_lines="error",
-    ) as reader:
+    with read_csv_chunks(source) as reader:
         for number, frame in enumerate(reader, start=1):
             cleaned = clean_chunk(frame)
             total += len(frame)
@@ -91,8 +83,7 @@ def load_events(db: sqlite3.Connection, source: Path) -> dict[str, int]:
 
 def flag_activity(db: sqlite3.Connection, folder: Path) -> dict[str, float]:
     """按用户和日期汇总，按四分位距上界标记高频用户日。"""
-    db.execute(
-        """
+    db.execute("""
         CREATE TABLE daily AS
         SELECT
             user_id,
@@ -100,8 +91,7 @@ def flag_activity(db: sqlite3.Connection, folder: Path) -> dict[str, float]:
             COUNT(*) AS actions
         FROM events
         GROUP BY user_id, substr(time, 1, 10)
-        """
-    )
+        """)
 
     counts = pd.read_sql_query("SELECT actions FROM daily", db)["actions"]
     lower, upper = counts.quantile([0.25, 0.75])
@@ -148,16 +138,15 @@ def run_cleaning(source: Path, folder: Path) -> None:
                 ):
                     part.to_csv(stream, index=False, header=False)
 
-    report = json.dumps({**stats, **activity}, indent=2)
-    (folder / "summary.json").write_text(report + "\n", encoding="utf-8")
-
-    LOGGER.info("清洗结果保存在 %s\n%s", folder, report)
+    report: dict[str, object] = {**stats, **activity}
+    save_json_report(report, folder / "summary.json")
+    LOGGER.info("清洗结果保存在 %s，统计结果：%s", folder, report)
 
 
 if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO,
-        format="%(asctime)s %(message)s",
+        format="%(asctime)s %(levelname)s %(message)s",
     )
     run_name = datetime.now().strftime("clean_%Y%m%d_%H%M%S")
     run_cleaning(RAW_FILE, ROOT / "data" / "interim" / run_name)

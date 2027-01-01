@@ -1,13 +1,13 @@
 """统计不同用户行为的重复数量及重复率。"""
 
-import json
 import logging
 from collections import Counter
 from pathlib import Path
 
 import pandas as pd
 
-from douyin_analysis.config import RAW_FILE, RESOURCES, ROOT
+from douyin_analysis.common.data_utils import load_cleaning_summary, read_csv_chunks
+from douyin_analysis.config import RAW_FILE, ROOT
 
 LOGGER = logging.getLogger(__name__)
 
@@ -26,21 +26,9 @@ OUTPUT_DIR = ROOT / "results" / "quality_reports"
 
 def count_behaviors(file_path: Path) -> Counter[str]:
     """分块统计各类用户行为的记录数量。"""
-    if not file_path.is_file():
-        raise FileNotFoundError(f"未找到数据文件：{file_path}")
-
     counts: Counter[str] = Counter()
 
-    with pd.read_csv(
-        file_path,
-        usecols=["behavior_type"],
-        dtype={"behavior_type": "string[pyarrow]"},
-        chunksize=RESOURCES["chunk_rows"],
-        encoding="utf-8-sig",
-        keep_default_na=False,
-        skip_blank_lines=False,
-        on_bad_lines="error",
-    ) as reader:
+    with read_csv_chunks(file_path, usecols=["behavior_type"]) as reader:
         for chunk in reader:
             behaviors = chunk["behavior_type"].str.strip()
             invalid = ~behaviors.isin(BEHAVIOR_NAMES.keys())
@@ -67,11 +55,7 @@ def validate_counts(
     clean_counts: Counter[str],
 ) -> None:
     """核对清洗前后的记录数量与清洗报告是否一致。"""
-    if not SUMMARY_FILE.is_file():
-        raise FileNotFoundError(f"未找到清洗报告：{SUMMARY_FILE}")
-
-    with SUMMARY_FILE.open("r", encoding="utf-8") as stream:
-        summary = json.load(stream)
+    summary = load_cleaning_summary(SUMMARY_FILE)
 
     raw_total = sum(raw_counts.values())
     clean_total = sum(clean_counts.values())
