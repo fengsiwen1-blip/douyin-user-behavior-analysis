@@ -1,0 +1,8 @@
+{
+  "input_rows": 12256906,
+  "invalid_rows": 0,
+  "duplicate_rows": 6043527,
+  "output_rows": 6213379,
+  "iqr_upper": 85.0,
+  "flagged_user_days": 16807
+}
